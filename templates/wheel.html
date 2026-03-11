@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Колесо фортуны</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            background: #f5f5f7;
+            color: #333333;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+        }
+        
+        /* Используем CSS Grid для автоматического расположения */
+        .game-grid {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            justify-items: center;
+            gap: clamp(5px, 2vw, 30px);
+            width: 100%;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        /* Контейнер для персонажей */
+        .character {
+            width: 100%;
+            height: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        /* Автоматический размер изображений */
+        .character img {
+            width: 100%;
+            height: auto;
+            max-width: min(180px, 15vw);
+            max-height: min(320px, 25vh);
+            object-fit: contain;
+            object-position: center;
+            background: transparent !important;
+            filter: drop-shadow(0 10px 15px rgba(0,0,0,0.15));
+            animation: wave 3s ease-in-out infinite;
+        }
+        
+        /* Контейнер колеса */
+        .wheel-container {
+            position: relative;
+            width: min(70vw, 70vh, 500px);
+            height: min(70vw, 70vh, 500px);
+            aspect-ratio: 1 / 1;
+        }
+        
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            border-radius: 50%;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.15);
+        }
+        
+        .pointer {
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: clamp(10px, 2vw, 20px) solid transparent;
+            border-right: clamp(10px, 2vw, 20px) solid transparent;
+            border-top: clamp(20px, 4vw, 40px) solid #c0a86a;
+            filter: drop-shadow(0 0 8px rgba(192, 168, 106, 0.5));
+            z-index: 10;
+        }
+        
+        /* Анимация махания */
+        @keyframes wave {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            25% { transform: translateY(-5px) rotate(-3deg); }
+            50% { transform: translateY(0) rotate(0deg); }
+            75% { transform: translateY(-5px) rotate(3deg); }
+        }
+        
+        /* Планшеты */
+        @media (max-width: 768px) {
+            .game-grid {
+                gap: 10px;
+            }
+            
+            .character img {
+                max-width: min(120px, 12vw);
+                max-height: min(240px, 20vh);
+            }
+        }
+        
+        /* Телефоны */
+        @media (max-width: 480px) {
+            .game-grid {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto auto auto;
+                gap: 5px;
+            }
+            
+            .character.left {
+                grid-row: 1;
+            }
+            
+            .wheel-container {
+                grid-row: 2;
+                width: min(85vw, 85vh);
+                height: min(85vw, 85vh);
+            }
+            
+            .character.right {
+                grid-row: 3;
+            }
+            
+            .character img {
+                max-width: min(100px, 25vw);
+                max-height: min(200px, 15vh);
+            }
+        }
+        
+        /* Очень маленькие экраны */
+        @media (max-width: 320px) {
+            .character img {
+                max-width: 70px;
+                max-height: 140px;
+            }
+        }
+        
+        /* Большие экраны */
+        @media (min-width: 1200px) {
+            .game-grid {
+                gap: 50px;
+            }
+            
+            .character img {
+                max-width: 200px;
+                max-height: 400px;
+            }
+            
+            .wheel-container {
+                width: 500px;
+                height: 500px;
+            }
+        }
+        
+        /* Элементы управления */
+        .controls {
+            margin-top: 20px;
+            width: 100%;
+            max-width: min(400px, 90%);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        
+        .code-input {
+            display: flex;
+            gap: 8px;
+            width: 100%;
+        }
+        
+        input {
+            flex: 1;
+            padding: clamp(8px, 2vw, 12px);
+            border: 2px solid #c0a86a;
+            border-radius: 8px;
+            background: white;
+            color: #333333;
+            font-size: clamp(14px, 4vw, 18px);
+            text-align: center;
+            letter-spacing: 2px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            min-width: 0;
+        }
+        
+        button {
+            padding: clamp(8px, 2vw, 12px) clamp(12px, 3vw, 20px);
+            background: #c0a86a;
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-weight: bold;
+            font-size: clamp(14px, 4vw, 18px);
+            cursor: pointer;
+            transition: 0.2s;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            white-space: nowrap;
+        }
+        
+        .result {
+            margin-top: 16px;
+            font-size: clamp(18px, 5vw, 24px);
+            font-weight: bold;
+            text-align: center;
+            color: #c0a86a;
+        }
+        
+        .hint {
+            color: #666666;
+            font-size: clamp(12px, 3vw, 14px);
+            text-align: center;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-grid">
+        <!-- Левый персонаж -->
+        <div class="character left">
+            <img src="/static/character-left.png" alt="Персонаж" onerror="this.style.display='none'">
+        </div>
+        
+        <!-- Колесо -->
+        <div class="wheel-container">
+            <canvas id="wheelCanvas" width="600" height="600"></canvas>
+            <div class="pointer"></div>
+        </div>
+        
+        <!-- Правый персонаж -->
+        <div class="character right">
+            <img src="/static/character-right.png" alt="Персонаж" onerror="this.style.display='none'">
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="code-input">
+            <input type="text" id="codeInput" placeholder="Введите код" maxlength="6" inputmode="numeric">
+            <button id="activateBtn">Активировать</button>
+        </div>
+        <button id="spinBtn" class="spin-btn" disabled>🎰 Крутить</button>
+    </div>
+
+    <div id="resultMessage" class="result"></div>
+    <div class="hint">Введите код, полученный от администратора</div>
+
+    <script>
+        // Инициализация Telegram Web App
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand();
+
+        const userId = tg.initDataUnsafe?.user?.id?.toString() || 'test_user';
+
+        // ===== ДАННЫЕ СЕКЦИЙ =====
+        const sections = [
+            { value: 50, color: '#FF6B6B', glow: false },
+            { value: 250, color: '#FFE194', glow: false },
+            { value: 3000, color: '#FFD700', glow: false },  // убрал неон
+            { value: 200, color: '#96CEB4', glow: false },
+            { value: 150, color: '#45B7D1', glow: false },
+            { value: 300, color: '#D4A5A5', glow: false },
+            { value: 100, color: '#4ECDC4', glow: false }
+        ];
+
+        const PI = Math.PI;
+        const TAU = 2 * PI;
+        const sectionCount = sections.length;
+        const angleStep = TAU / sectionCount;
+
+        function getSectionIndexAtPointer(rotationAngle) {
+            const pointerAngle = -PI/2;
+            const wheelAngleAtPointer = (pointerAngle - rotationAngle + TAU) % TAU;
+            
+            for (let i = 0; i < sectionCount; i++) {
+                const start = i * angleStep;
+                const end = (i + 1) * angleStep;
+                
+                if (wheelAngleAtPointer >= start && wheelAngleAtPointer < end) {
+                    return i;
+                }
+            }
+            return 0;
+        }
+
+        function targetRotationForIndex(index) {
+            const pointerAngle = -PI/2;
+            const sectionCenter = index * angleStep + angleStep / 2;
+            
+            let targetRot = (pointerAngle - sectionCenter + TAU) % TAU;
+            if (targetRot > PI) targetRot -= TAU;
+            
+            return targetRot;
+        }
+
+        // ===== ОТРИСОВКА КОЛЕСА =====
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        let rotation = 0;
+
+        function drawWheel() {
+            const width = canvas.width;
+            const height = canvas.height;
+            const centerX = width / 2;
+            const centerY = height / 2;
+            const radius = Math.min(width, height) * 0.42;
+
+            ctx.clearRect(0, 0, width, height);
+
+            // 1. Рисуем все секторы
+            for (let i = 0; i < sectionCount; i++) {
+                const start = rotation + i * angleStep;
+                const end = start + angleStep;
+                const section = sections[i];
+
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, start, end);
+                ctx.closePath();
+                ctx.fillStyle = section.color;
+                ctx.fill();
+            }
+
+            // 2. Рисуем цифры (все на одном уровне)
+            for (let i = 0; i < sectionCount; i++) {
+                const start = rotation + i * angleStep;
+                const section = sections[i];
+                
+                ctx.save();
+                
+                const textAngle = start + angleStep / 2;
+                
+                // ВСЕ цифры на одинаковом расстоянии от центра
+                const textRadius = radius * 0.6;  // одинаковый радиус для всех
+                
+                const textX = centerX + textRadius * Math.cos(textAngle);
+                const textY = centerY + textRadius * Math.sin(textAngle);
+
+                // Размер шрифта для всех одинаковый
+                const fontSize = 32;
+                
+                ctx.font = `bold ${fontSize}px "Segoe UI", "Arial", sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                
+                ctx.shadowColor = 'black';
+                ctx.shadowBlur = 8;
+                ctx.shadowOffsetX = 2;
+                ctx.shadowOffsetY = 2;
+                ctx.fillStyle = 'white';
+                
+                ctx.fillText(section.value, textX, textY);
+                ctx.restore();
+            }
+
+            // 3. Рисуем золотые перегородки
+            ctx.save();
+            ctx.strokeStyle = 'gold';
+            ctx.lineWidth = 4;
+            ctx.shadowColor = 'gold';
+            ctx.shadowBlur = 10;
+            
+            for (let i = 0; i < sectionCount; i++) {
+                const end = rotation + (i + 1) * angleStep;
+                
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.lineTo(centerX + radius * Math.cos(end), centerY + radius * Math.sin(end));
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // 4. РАЗНОЦВЕТНАЯ неоновая обводка
+            ctx.save();
+            
+            // Рисуем обводку с изменяющимся цветом
+            for (let i = 0; i < 36; i++) {
+                const angle = (i / 36) * TAU;
+                const nextAngle = ((i + 1) / 36) * TAU;
+                
+                // Цвет меняется в зависимости от угла
+                const hue = (i * 10) % 360;
+                ctx.strokeStyle = `hsl(${hue}, 100%, 60%)`;
+                ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
+                ctx.shadowBlur = 15;
+                ctx.lineWidth = 4;
+                
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius + 3, angle, nextAngle);
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // 5. Дополнительное внешнее свечение
+            ctx.save();
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.5)';
+            ctx.shadowBlur = 30;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius + 8, 0, TAU);
+            ctx.stroke();
+            ctx.restore();
+
+            // 6. Центральный круг
+            ctx.save();
+            ctx.shadowColor = 'gold';
+            ctx.shadowBlur = 15;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 25, 0, TAU);
+            ctx.fillStyle = '#222';
+            ctx.fill();
+            ctx.strokeStyle = 'gold';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // ===== АНИМАЦИЯ ВРАЩЕНИЯ =====
+        let animFrame = null;
+        const SPIN_DURATION = 3000;
+        const EXTRA_SPINS = 8;
+
+        function spinWheel(finalPrizeValue) {
+            if (animFrame) cancelAnimationFrame(animFrame);
+
+            const targetIndex = sections.findIndex(s => s.value === finalPrizeValue);
+            if (targetIndex === -1) return;
+
+            const baseTarget = targetRotationForIndex(targetIndex);
+            const randomOffset = (Math.random() * 0.5 - 0.25) * angleStep;
+            const finalTarget = baseTarget + randomOffset;
+            
+            const extra = EXTRA_SPINS * TAU;
+            const startRotation = rotation;
+            
+            let delta = ((finalTarget - startRotation) % TAU + TAU) % TAU;
+            if (delta > PI) delta -= TAU;
+            
+            const finalRotation = startRotation + delta + extra;
+
+            const startTime = performance.now();
+
+            function animate(currentTime) {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / SPIN_DURATION, 1);
+                const easeOut = 1 - Math.pow(1 - progress, 4);
+                
+                rotation = startRotation + (finalRotation - startRotation) * easeOut;
+                drawWheel();
+
+                if (progress < 1) {
+                    animFrame = requestAnimationFrame(animate);
+                } else {
+                    rotation = finalTarget;
+                    drawWheel();
+                    animFrame = null;
+                    
+                    document.getElementById('resultMessage').innerHTML = `🎉 Вы выиграли ${finalPrizeValue} руб!`;
+                }
+            }
+            animFrame = requestAnimationFrame(animate);
+        }
+
+        // Первая отрисовка
+        drawWheel();
+
+        // ===== ЛОГИКА С КОДОМ =====
+        const activateBtn = document.getElementById('activateBtn');
+        const spinBtn = document.getElementById('spinBtn');
+        const codeInput = document.getElementById('codeInput');
+        const resultMsg = document.getElementById('resultMessage');
+
+        let verified = false;
+
+        activateBtn.addEventListener('click', async () => {
+            const code = codeInput.value.trim();
+            if (!code) {
+                resultMsg.innerText = 'Введите код';
+                return;
+            }
+
+            try {
+                const response = await fetch('/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code, user_id: userId })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    verified = true;
+                    spinBtn.disabled = false;
+                    resultMsg.innerText = '✅ Код принят! Можно крутить.';
+                    codeInput.value = '';
+                } else {
+                    resultMsg.innerText = '❌ Неверный код';
+                }
+            } catch (e) {
+                resultMsg.innerText = 'Ошибка соединения';
+            }
+        });
+
+        spinBtn.addEventListener('click', async () => {
+            if (!verified) {
+                resultMsg.innerText = 'Сначала активируйте код';
+                return;
+            }
+
+            spinBtn.disabled = true;
+            resultMsg.innerText = 'Крутим...';
+
+            try {
+                const response = await fetch('/spin', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await response.json();
+                if (data.success) {
+                    spinWheel(data.prize.value);
+                    verified = false;
+                } else {
+                    resultMsg.innerText = '❌ Ошибка: ' + data.message;
+                    spinBtn.disabled = false;
+                }
+            } catch (e) {
+                resultMsg.innerText = 'Ошибка соединения';
+                spinBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
